@@ -16,8 +16,6 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import fs from 'node:fs';
-
 import min from 'lodash-es/min.js';
 
 import { fieldTypes } from '../../lib/jhipster/index.ts';
@@ -25,11 +23,11 @@ import type { EntityAll } from '../../lib/types/application-all.d.ts';
 import { mutateData, mutateDefaults } from '../../lib/utils/object.ts';
 import { escape } from '../../lib/utils/string-utils.ts';
 import {
-  mutateField as mutateBaseApplicationField,
   mutateRelationship as mutateBaseApplicationRelationship,
   mutateRelationshipWithEntity as mutateBaseApplicationRelationshipWithEntity,
 } from '../base-application/entity.ts';
 import { getJdbcUrl } from '../base-application/generators/database-bootstrap/support/database-url.ts';
+import BaseApplicationGenerator from '../base-application/index.ts';
 import {
   formatEntitySample,
   generateEntitySamples,
@@ -39,11 +37,9 @@ import {
   prepareRelationship,
 } from '../base-application/support/index.ts';
 import type { DerivedField } from '../base-application/types.ts';
-import BaseEntityChangesGenerator from '../base-entity-changes/index.ts';
 import type { BaseChangelog, BaseChangelogData } from '../base-entity-changes/types.ts';
 import { mutateField as commonMutateField } from '../common/entity.ts';
 import type { Field as CommonField } from '../common/types.ts';
-import { mutateField as mutateJavaField } from '../java/application.ts';
 import { prepareEntity as prepareEntityForServer } from '../java/support/index.ts';
 import type { MavenProperty } from '../java-simple-application/generators/maven/types.ts';
 import { getFKConstraintName, getUXConstraintName, prepareField as prepareServerFieldForTemplates } from '../server/support/index.ts';
@@ -52,6 +48,7 @@ import type { Application as SpringDataRelationalApplication } from '../spring-b
 
 import { addEntityFiles, fakeFiles, updateConstraintsFiles, updateEntityFiles, updateMigrateFiles } from './changelog-files.ts';
 import { liquibaseFiles } from './files.ts';
+import { getLiquibaseEntityChanges } from './internal/entity-changes.ts';
 import {
   addLiquibaseChangelogCallback,
   addLiquibaseConstraintsChangelogCallback,
@@ -79,13 +76,14 @@ const {
   CommonDBTypes: { LONG: TYPE_LONG, INTEGER: TYPE_INTEGER },
 } = fieldTypes;
 
-export default class LiquibaseGenerator extends BaseEntityChangesGenerator<
+export default class LiquibaseGenerator extends BaseApplicationGenerator<
   LiquibaseEntity,
   LiquibaseApplication<LiquibaseEntity>,
   LiquibaseConfig,
   LiquibaseOptions,
   LiquibaseSource
 > {
+  recreateInitialChangelog!: boolean;
   #masterXml?: string;
   numberOfRows!: number;
   databaseChangelogs: BaseChangelog<LiquibaseEntity>[] = [];
@@ -99,6 +97,8 @@ export default class LiquibaseGenerator extends BaseEntityChangesGenerator<
 
     await this.dependsOnBootstrap('java');
     await this.dependsOnBootstrap('server');
+    // The changes of the entities, whose changelogs this generator writes.
+    await this.dependsOnJHipster('jhipster:liquibase:entity-changes');
   }
 
   get preparing() {
@@ -158,7 +158,7 @@ export default class LiquibaseGenerator extends BaseEntityChangesGenerator<
     });
   }
 
-  get [BaseEntityChangesGenerator.PREPARING]() {
+  get [BaseApplicationGenerator.PREPARING]() {
     return this.delegateTasksToBlueprint(() => this.preparing);
   }
 
@@ -177,7 +177,7 @@ export default class LiquibaseGenerator extends BaseEntityChangesGenerator<
     });
   }
 
-  get [BaseEntityChangesGenerator.CONFIGURING_EACH_ENTITY]() {
+  get [BaseApplicationGenerator.CONFIGURING_EACH_ENTITY]() {
     return this.delegateTasksToBlueprint(() => this.configuringEachEntity);
   }
 
@@ -198,7 +198,7 @@ export default class LiquibaseGenerator extends BaseEntityChangesGenerator<
     });
   }
 
-  get [BaseEntityChangesGenerator.PREPARING_EACH_ENTITY_FIELD]() {
+  get [BaseApplicationGenerator.PREPARING_EACH_ENTITY_FIELD]() {
     return this.delegateTasksToBlueprint(() => this.preparingEachEntityField);
   }
 
@@ -213,7 +213,7 @@ export default class LiquibaseGenerator extends BaseEntityChangesGenerator<
     });
   }
 
-  get [BaseEntityChangesGenerator.PREPARING_EACH_ENTITY_RELATIONSHIP]() {
+  get [BaseApplicationGenerator.PREPARING_EACH_ENTITY_RELATIONSHIP]() {
     return this.delegateTasksToBlueprint(() => this.preparingEachEntityRelationship);
   }
 
@@ -223,13 +223,14 @@ export default class LiquibaseGenerator extends BaseEntityChangesGenerator<
     });
   }
 
-  get [BaseEntityChangesGenerator.POST_PREPARING_EACH_ENTITY]() {
+  get [BaseApplicationGenerator.POST_PREPARING_EACH_ENTITY]() {
     return this.delegateTasksToBlueprint(() => this.postPreparingEachEntity);
   }
 
   get default() {
     return this.asDefaultTaskGroup({
-      calculateChangelogs({ application, entities, entityChanges }) {
+      calculateChangelogs({ application, entities }) {
+        const entityChanges = getLiquibaseEntityChanges(this);
         if (!application.databaseTypeSql || this.options.skipDbChangelog || !entityChanges) {
           return;
         }
@@ -335,7 +336,7 @@ export default class LiquibaseGenerator extends BaseEntityChangesGenerator<
     });
   }
 
-  get [BaseEntityChangesGenerator.DEFAULT]() {
+  get [BaseApplicationGenerator.DEFAULT]() {
     return this.delegateTasksToBlueprint(() => this.default);
   }
 
@@ -353,7 +354,7 @@ export default class LiquibaseGenerator extends BaseEntityChangesGenerator<
     });
   }
 
-  get [BaseEntityChangesGenerator.WRITING]() {
+  get [BaseApplicationGenerator.WRITING]() {
     return this.delegateTasksToBlueprint(() => this.writing);
   }
 
@@ -365,7 +366,7 @@ export default class LiquibaseGenerator extends BaseEntityChangesGenerator<
     });
   }
 
-  get [BaseEntityChangesGenerator.WRITING_ENTITIES]() {
+  get [BaseApplicationGenerator.WRITING_ENTITIES]() {
     return this.delegateTasksToBlueprint(() => this.writingEntities);
   }
 
@@ -592,7 +593,7 @@ export default class LiquibaseGenerator extends BaseEntityChangesGenerator<
     });
   }
 
-  get [BaseEntityChangesGenerator.POST_WRITING]() {
+  get [BaseApplicationGenerator.POST_WRITING]() {
     return this.delegateTasksToBlueprint(() => this.postWriting);
   }
 
@@ -621,24 +622,8 @@ export default class LiquibaseGenerator extends BaseEntityChangesGenerator<
     });
   }
 
-  get [BaseEntityChangesGenerator.POST_WRITING_ENTITIES]() {
+  get [BaseApplicationGenerator.POST_WRITING_ENTITIES]() {
     return this.delegateTasksToBlueprint(() => this.postWritingEntities);
-  }
-
-  protected override prepareEntityForComparison(entity: LiquibaseEntity): void {
-    for (const field of entity.fields ?? []) {
-      mutateData(field, mutateBaseApplicationField, mutateJavaField);
-    }
-  }
-
-  /* ======================================================================== */
-  /* private methods use within generator                                     */
-  /* ======================================================================== */
-
-  override isChangelogNew({ entityName, changelogDate }: { entityName: string; changelogDate: string }): boolean {
-    return !fs.existsSync(
-      this.destinationPath(`src/main/resources/config/liquibase/changelog/${changelogDate}_added_entity_${entityName}.xml`),
-    );
   }
 
   /**
