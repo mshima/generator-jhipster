@@ -232,3 +232,43 @@ export function mutateDefaults<T extends Record<string | number, any>>(
     ),
   );
 }
+
+/**
+ * A mutation of `mutateFinalDefaults`: computed once the data is prepared, like `finalizeDefault`, a constant too. It keeps the
+ * override mark of the mutation it wraps and gives it the options of the call, so a `finalizeDefaultOrUndefined` still
+ * leaves its property undefined.
+ */
+const finalDefault = (value: unknown): MutateDataFunction => {
+  const mutation: MutateDataFunction = typeof value === 'function' ? (value as MutateDataFunction) : () => value;
+  const final: MutateDataFunction = (data, options) => options.delayMarker ?? mutation(data, options);
+  if (mutation[OverrideMutation] !== undefined) {
+    final[OverrideMutation] = mutation[OverrideMutation];
+  }
+  return final;
+};
+
+const finalDefaults = <T extends Record<string | number, any>>(mutation: MutateDataParam<T>): MutateDataParam<T> =>
+  Object.fromEntries(
+    Object.entries(mutation).map(([key, value]) => [key, key === '__override__' ? value : finalDefault(value)]),
+  ) as MutateDataParam<T>;
+
+/**
+ * Applies the mutations as final defaults: like `mutateDefaults`, each property, a constant included, computed once the data
+ * is prepared, as `finalizeDefault` computes it. In a mutation context (the defaults of an application, an entity, a field
+ * or a relationship) every property is delayed until `finalizeMutations`, and a value another mutation sets first is kept;
+ * without one, they are computed at once.
+ * @example
+ * mutateFinalDefaults(entity, {
+ *   requiredRelationships: ({ relationships }) => relationships.filter(rel => rel.relationshipRequired),
+ *   anyRelationshipIsRequired: ({ requiredRelationships }) => requiredRelationships.length > 0,
+ * });
+ */
+export function mutateFinalDefaults<T extends Record<string | number, any>>(
+  context: T,
+  ...mutations: (MutateDataParam<T> | ((data: T) => MutateDataParam<T>))[]
+): void {
+  mutateDefaults(
+    context,
+    ...mutations.map(mutation => (typeof mutation === 'function' ? (data: T) => finalDefaults(mutation(data)) : finalDefaults(mutation))),
+  );
+}

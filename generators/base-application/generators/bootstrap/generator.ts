@@ -24,7 +24,7 @@ import type { MemFsEditorFile } from 'mem-fs-editor';
 import { isFileStateModified } from 'mem-fs-editor/state';
 
 import type { Entity as BaseEntity } from '../../../../lib/jhipster/types/entity.ts';
-import { finalizeDefault, isWin32, mutateData } from '../../../../lib/utils/index.ts';
+import { isWin32, mutateData, mutateFinalDefaults } from '../../../../lib/utils/index.ts';
 import { lowerFirst } from '../../../../lib/utils/string-utils.ts';
 import type { Application as SpringDataRelationalApplication } from '../../../spring-boot/generators/data-relational/types.ts';
 import type { Application as SpringBootApplication } from '../../../spring-boot/types.ts';
@@ -358,16 +358,12 @@ export default class BootstrapBaseApplicationGenerator extends BaseApplicationGe
         await addFakerToEntity(entity, application.nativeLanguage);
         prepareEntityForTemplates(entity, this);
       },
-      requiredRelationships({ entityDefaults }) {
+      requiredRelationships({ entity }) {
         // Delayed: the relationships are prepared after the entity, these are set once the entities are prepared.
-        entityDefaults({
-          requiredRelationships: finalizeDefault(({ relationships }: BaseApplicationEntity) =>
-            relationships.filter(isRequiredRelationship),
-          ),
-          anyRelationshipIsRequired: finalizeDefault(
-            ({ requiredRelationships }: BaseApplicationEntity) => requiredRelationships!.length > 0,
-          ),
-          hasCyclicRequiredRelationship: finalizeDefault((entity: BaseApplicationEntity) => hasCyclicRequiredRelationship(entity)),
+        mutateFinalDefaults(entity, {
+          requiredRelationships: ({ relationships }) => relationships.filter(isRequiredRelationship),
+          anyRelationshipIsRequired: ({ requiredRelationships }) => requiredRelationships!.length > 0,
+          hasCyclicRequiredRelationship: data => hasCyclicRequiredRelationship(data),
         });
       },
       preparePrimaryKey({ entity, application }) {

@@ -17,7 +17,7 @@
  * limitations under the License.
  */
 
-import { mutateData, stringHashCode } from '../../lib/utils/index.ts';
+import { mutateData, mutateFinalDefaults, stringHashCode } from '../../lib/utils/index.ts';
 import BaseApplicationGenerator from '../base-application/index.ts';
 import { createFaker } from '../base-application/support/index.ts';
 import type { Source as ClientSource } from '../client/types.ts';
@@ -74,8 +74,9 @@ export default class CypressGenerator extends BaseApplicationGenerator<CypressEn
           this.fetchFromInstalledJHipster('cypress', 'resources', 'package.json'),
         );
       },
-      prepareForTemplates({ applicationDefaults }) {
-        applicationDefaults({
+      prepareForTemplates({ application }) {
+        // Final: a blueprint setting one of them while preparing keeps its value.
+        mutateFinalDefaults(application, {
           cypressAudit: false,
           cypressCoverage: false,
           cypressDir: ({ clientTestDir }) => (clientTestDir ? `${clientTestDir}cypress/` : 'cypress/'),

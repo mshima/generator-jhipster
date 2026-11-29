@@ -32,6 +32,7 @@ import {
   finalizeMutations,
   mutateData,
   mutateDefaults,
+  mutateFinalDefaults,
   overrideMutateDataProperty,
 } from './index.ts';
 
@@ -439,6 +440,63 @@ describe('utils - mutate data', () => {
       const data: { name: string; upper?: string; lower?: string } = { name: 'Foo', upper: 'kept' };
       mutateDefaults(data, { name: 'Bar' }, ({ name }) => ({ upper: name.toUpperCase(), lower: name.toLowerCase() }));
       expect(data).toEqual({ name: 'Foo', upper: 'kept', lower: 'foo' });
+    });
+  });
+
+  describe('mutateFinalDefaults', () => {
+    type Data = { name?: string; upper?: string; kind?: string };
+
+    it('delays every property in a mutation context, a constant too, computed by finalizeMutations', () => {
+      const data: Data = createDelayedMutationContext();
+      mutateFinalDefaults(data, { upper: ({ name }: Data) => name!.toUpperCase(), kind: 'constant' });
+      expect(data).toEqual({});
+      data.name = 'foo';
+      finalizeMutations(data);
+      expect(data).toEqual({ name: 'foo', upper: 'FOO', kind: 'constant' });
+    });
+
+    it('keeps a value another mutation sets before finalizing', () => {
+      const data: Data = createDelayedMutationContext();
+      mutateFinalDefaults(data, { kind: 'default' });
+      mutateData(data, { kind: 'set' });
+      finalizeMutations(data);
+      expect(data.kind).toBe('set');
+    });
+
+    it('keeps the properties already set', () => {
+      const data: Data = enableDelayedMutations({ kind: 'kept' });
+      mutateFinalDefaults(data, { kind: 'default', name: () => 'foo' });
+      finalizeMutations(data);
+      expect(data).toEqual({ kind: 'kept', name: 'foo' });
+    });
+
+    it('applies a mutation given as a function, with the data when it is reached', () => {
+      const data: Data = enableDelayedMutations({ name: 'foo' });
+      mutateFinalDefaults(data, ({ name }) => ({ upper: () => name!.toUpperCase() }));
+      expect(data.upper).toBeUndefined();
+      finalizeMutations(data);
+      expect(data.upper).toBe('FOO');
+    });
+
+    it('keeps the override mark of a mutation', () => {
+      const data: Data = enableDelayedMutations({ kind: 'set' });
+      mutateFinalDefaults(data, { kind: overrideMutateDataProperty(() => 'overridden') });
+      finalizeMutations(data);
+      expect(data.kind).toBe('overridden');
+    });
+
+    it('leaves the property of a finalizeDefaultOrUndefined computing undefined undefined', () => {
+      const data: Data = createDelayedMutationContext();
+      mutateData(data, { kind: finalizeDefault(() => 'earlier') });
+      mutateFinalDefaults(data, { kind: finalizeDefaultOrUndefined(() => undefined) });
+      finalizeMutations(data);
+      expect(data.kind).toBeUndefined();
+    });
+
+    it('computes every property at once without a mutation context', () => {
+      const data: Data = { name: 'foo' };
+      mutateFinalDefaults(data, { upper: ({ name }: Data) => name!.toUpperCase(), kind: 'constant' });
+      expect(data).toEqual({ name: 'foo', upper: 'FOO', kind: 'constant' });
     });
   });
 

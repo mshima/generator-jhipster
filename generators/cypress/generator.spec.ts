@@ -76,6 +76,38 @@ describe(`generator - ${generator}`, () => {
     expect(e2eSamples).toMatchSnapshot();
   });
 
+  describe('with a blueprint giving a default of the cypress folder', () => {
+    const blueprintGenerator: any = class extends Generator {
+      constructor(...args: ConstructorParameters<typeof Generator>) {
+        super(...args);
+        this.sbsBlueprint = true;
+      }
+
+      get [Generator.PREPARING]() {
+        return this.asPreparingTaskGroup({
+          cypressDir({ applicationDefaults }) {
+            applicationDefaults({ cypressDir: 'custom-cypress/' });
+          },
+        });
+      }
+    };
+
+    before(async () => {
+      await helpers
+        .runJHipster(generator)
+        .withJHipsterConfig({ clientFramework: ANGULAR, testFrameworks: [CYPRESS] })
+        .withOptions({ blueprint: ['myblueprint'] })
+        .withGenerators([[blueprintGenerator, { namespace: 'jhipster-myblueprint:cypress' }]])
+        .withMockedSource({ except: ['addEslintIgnore', 'addEslintConfig'] })
+        .withMockedJHipsterGenerators();
+    });
+
+    it('should write the cypress files in the folder of the blueprint, the default of JHipster being final', () => {
+      runResult.assertFile('custom-cypress/tsconfig.json');
+      runResult.assertNoFile('src/test/javascript/cypress/tsconfig.json');
+    });
+  });
+
   describe('eslint.config.ts of an Angular application', () => {
     before(async () => {
       await helpers.runJHipster('app').withJHipsterConfig({ clientFramework: ANGULAR, skipServer: true, testFrameworks: [CYPRESS] });
