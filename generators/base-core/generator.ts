@@ -16,6 +16,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { createHash } from 'node:crypto';
+import { appendFileSync } from 'node:fs';
+import { createEjsFormat } from '@yeoman/ejs-editor';
 import assert from 'node:assert';
 import { existsSync, rmSync, statSync } from 'node:fs';
 import { basename, extname, isAbsolute, join, join as joinPath, relative, resolve } from 'node:path';
@@ -221,6 +224,7 @@ export default class CoreGenerator<
       allowTemplatesOutsideRoot: true,
       // The config of a package installed under an alias, like a blueprint published under a scope, is the one of its alias.
       rootGeneratorNameFromNamespace: true,
+      ...(process.env.JHI_EJS_FORMAT_EDITOR ? { formatEditor: { renderEditors: { '*.ejs': createEjsFormat({ compiledTemplates: process.env.JHI_EJS_FORMAT_EDITOR === 'compiled' }) } } } : {}),
       ...features,
       // Registered by yeoman-generator, after the queues they reference: the ones of a class before the ones of its
       // subclasses, which come in the features, so a subclass priority added before the same queue runs after them, and
@@ -1221,10 +1225,19 @@ templates: ${JSON.stringify(existingTemplates, null, 2)}`;
             // The ejs cache keeps the context of the generator that compiled a template, and it brings no gain to a
             // generation. The tests render the same templates many times: it is enabled for the templates of JHipster
             // generators rendered without a context.
-            cache: Boolean(reproducibleTests && jhipsterGenerator) && (templateContext === 'none' || templateContext === 'throw'),
+            cache: !process.env.JHI_EJS_CACHE_OFF && Boolean(reproducibleTests && jhipsterGenerator) && (templateContext === 'none' || templateContext === 'throw'),
           };
           const copyOptions = { noGlob: true, transformOptions, metadata };
           this.renderTemplate(appendEjs ? `${sourceFileFrom}.ejs` : sourceFileFrom, targetFile, templateData as any, copyOptions);
+          if (process.env.JHI_RECORD) ((globalThis as any).__rendered ??= new Set()).add(appendEjs ? `${sourceFileFrom}.ejs` : sourceFileFrom);
+          if (process.env.JHI_RECORD_OUT) {
+            const renderedFile = this.destinationPath(targetFile);
+            const renderedContents = this.fs.read(renderedFile, { defaults: '' }) ?? '';
+            appendFileSync(
+              process.env.JHI_RECORD_OUT,
+              `${relative(this.destinationRoot(), renderedFile)}\t${createHash('sha256').update(renderedContents).digest('hex')}\n`,
+            );
+          }
         }
       } catch (error) {
         throw new Error(`Error rendering template ${sourceFileFrom} to ${targetFile}: ${error}`, { cause: error });
