@@ -25,11 +25,13 @@ import { isFileStateModified } from 'mem-fs-editor/state';
 import { Minimatch } from 'minimatch';
 import { passthrough } from 'p-transform';
 import { Piscina } from 'piscina';
+import type { Options as PrettierOptions } from 'prettier';
 
 import { isDistFolder } from '../../../lib/index.ts';
 import type CoreGenerator from '../../base-core/index.ts';
 
 import { DEFAULT_FORMATTER_THREADS, FORMATTER_IDLE_TIMEOUT, getFormatterAllocator } from './formatter-allocator.ts';
+import { createPrettierOptionsResolver, isFormattedJson, prettierErrorMessage } from './prettier-options.ts';
 import type prettierWorker from './prettier-worker.ts';
 import type { PrettierFormatTask } from './prettier-worker.ts';
 
@@ -77,16 +79,15 @@ const PRETTIER_PRIORITY = 1;
  * The pools of the process, by formatter threads, created at the first file to format: its workers import prettier and
  * its plugins once, not at each commit, and Piscina unrefs them when idle, so they don't keep the process alive. A pool
  * keeps one thread; the ones it starts beyond it, when the allocator gives prettier more threads, end after a while
- * idle. A worker reads the config files again for each commit, see PrettierFormatTask commit.
+ * idle. The main thread resolves the config of the files, see createPrettierOptionsResolver.
  */
 const prettierPools = new Map<number, Piscina<PrettierFormatTask, Awaited<ReturnType<typeof prettierWorker>>>>();
 
-/** The last commit of the process. */
-let lastCommit = 0;
-
 export const createPrettierTransform = async function (
   this: CoreGenerator,
-  options: Omit<PrettierFormatTask, 'relativeFilePath' | 'filePath' | 'fileContents' | 'configRoot' | 'commit'> & {
+  options: Pick<PrettierFormatTask, 'prettierPackageJson' | 'prettierJava' | 'prettierProperties'> & {
+    /** Options given to prettier over the ones of the config files. */
+    prettierOptions?: PrettierOptions;
     ignoreErrors?: boolean;
     extensions?: string;
     /** The threads the formatters of the process share (see getFormatterAllocator). */
@@ -103,9 +104,16 @@ export const createPrettierTransform = async function (
     extensions = '*',
     configFromMemFs = false,
     formatterThreads = DEFAULT_FORMATTER_THREADS,
+    prettierOptions,
     ...workerOptions
   } = options;
-  const commit = ++lastCommit;
+  const resolveOptions = createPrettierOptionsResolver();
+  const fail = (errorMessage: string) => {
+    if (!ignoreErrors) {
+      throw new Error(errorMessage);
+    }
+    this?.log?.warn?.(errorMessage);
+  };
   // Transforms can be created before the prettier config is generated, look for pending config files when formatting.
   let configRootPromise: Promise<string | undefined> | undefined;
   const globExpression = extensions.includes(',') ? `**/*.{${extensions}}` : `**/*.${extensions}`;
@@ -139,27 +147,39 @@ export const createPrettierTransform = async function (
       if (configFromMemFs) {
         configRootPromise ??= writePendingPrettierConfigs(this.env.sharedFs);
       }
-      pool ??= getPool();
       const configRoot = await configRootPromise;
       const fileContents = file.contents.toString('utf8');
+      let fileOptions: PrettierOptions;
+      try {
+        fileOptions = {
+          // Config from disk
+          ...(await resolveOptions(configRoot ? join(configRoot, file.relative) : file.relative)),
+          plugins: [],
+          // for better errors
+          filepath: file.relative,
+          ...prettierOptions,
+        };
+      } catch (error) {
+        fail(prettierErrorMessage(file.relative, fileContents, error));
+        return;
+      }
+      if (await isFormattedJson(file.path, fileContents, fileOptions)) {
+        return;
+      }
+      pool ??= getPool();
       const result = await slot.run(() =>
         pool!.run({
           relativeFilePath: file.relative,
           filePath: file.path,
           fileContents,
-          configRoot,
-          commit,
+          options: fileOptions,
           ...workerOptions,
         }),
       );
-      if (result && 'result' in result) {
+      if ('result' in result) {
         file.contents = Buffer.from(result.result);
-      }
-      if (result && 'errorMessage' in result) {
-        if (!ignoreErrors) {
-          throw new Error(result.errorMessage);
-        }
-        this?.log?.warn?.(result.errorMessage);
+      } else {
+        fail(result.errorMessage);
       }
     },
     async () => {

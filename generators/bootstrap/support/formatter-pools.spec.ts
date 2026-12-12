@@ -108,6 +108,35 @@ describe('generator - bootstrap - formatter pools', () => {
     }
   });
 
+  it('formats no JSON file already formatted in a worker', async () => {
+    const [dir] = dirs;
+    const cwd = process.cwd();
+    // threads of no other spec: a pool of its own, started by the first file sent to a worker.
+    const formatterThreads = 7;
+    const formatted = '{\n  "a": {\n    "b": "c"\n  }\n}\n';
+    let created = 0;
+    const onWorker = () => created++;
+    process.chdir(dir);
+    process.on('worker', onWorker);
+    try {
+      writeFileSync(join(dir, '.prettierrc'), JSON.stringify({}));
+      const files = [createFile(dir, 'a.json', formatted), createFile(dir, 'b.json', formatted)];
+      await pipeline(
+        Readable.from(files),
+        await createPrettierTransform.call(undefined as any, { formatterThreads }),
+        transform(() => undefined),
+      );
+      expect(files.map(file => file.contents!.toString())).toEqual([formatted, formatted]);
+      expect(created).toBe(0);
+      const unformatted = createFile(dir, 'c.json', '{"a": [1]}');
+      expect(await commit(unformatted, await createPrettierTransform.call(undefined as any, { formatterThreads }))).toBe('{ "a": [1] }\n');
+      expect(created).toBe(1);
+    } finally {
+      process.off('worker', onWorker);
+      process.chdir(cwd);
+    }
+  });
+
   it('starts no worker for a next commit of the process', async () => {
     const [dir] = dirs;
     await commit(createFile(dir, 'b.ts', unusedImport), await createESLintTransform({ cwd: dir }));

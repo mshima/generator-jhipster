@@ -17,46 +17,37 @@
  * limitations under the License.
  */
 
-import { join } from 'node:path';
-
-import { type Options, clearConfigCache, format, resolveConfig } from 'prettier';
+import { type Options, format } from 'prettier';
 import prettierPluginJava from 'prettier-plugin-java';
 import prettierPluginPackagejson from 'prettier-plugin-packagejson';
 // @ts-expect-error No types available
 import * as prettierPluginProperties from 'prettier-plugin-properties';
 
-import { addLineNumbers } from '../internal/transform-utils.ts';
+import { prettierErrorMessage } from './prettier-options.ts';
 
-const formatFile = async ({
-  relativeFilePath,
-  filePath,
-  fileContents,
-  configRoot,
-  prettierOptions,
-  prettierPackageJson,
-  prettierJava,
-  prettierProperties,
-}: {
+export type PrettierFormatTask = {
   relativeFilePath: string;
   filePath: string;
   fileContents: string;
-  /** Folder with the prettier config files not committed to disk yet, resolve the config from it instead of the disk. */
-  configRoot?: string;
-  prettierOptions?: Record<string, unknown>;
+  /** The options of the file, its config resolved by the main thread (see createPrettierOptionsResolver). */
+  options: Options;
   prettierPackageJson?: boolean;
   prettierJava?: boolean;
   prettierProperties?: boolean;
-}): Promise<{ result: string } | { errorMessage: string }> => {
+};
+
+/** Formats a file with the options the main thread resolved, adding the plugins of its kind. */
+export default async ({
+  relativeFilePath,
+  filePath,
+  fileContents,
+  options,
+  prettierPackageJson,
+  prettierJava,
+  prettierProperties,
+}: PrettierFormatTask): Promise<{ result: string } | { errorMessage: string }> => {
   try {
-    const resolvedDestinationFileOptions = await resolveConfig(configRoot ? join(configRoot, relativeFilePath) : relativeFilePath);
-    const fileOptions: Options = {
-      // Config from disk
-      ...resolvedDestinationFileOptions,
-      plugins: [],
-      // for better errors
-      filepath: relativeFilePath,
-      ...prettierOptions,
-    };
+    const fileOptions: Options = { ...options, plugins: [...(options.plugins ?? [])] };
     if (prettierPackageJson && filePath.endsWith('package.json')) {
       fileOptions.plugins!.push(prettierPluginPackagejson);
     }
@@ -68,31 +59,6 @@ const formatFile = async ({
     }
     return { result: await format(fileContents, fileOptions) };
   } catch (error) {
-    let errorMessage: string;
-    if (fileContents) {
-      errorMessage = `Error parsing file ${relativeFilePath}: ${error}
-
-At: ${addLineNumbers(fileContents)}`;
-    } else {
-      errorMessage = `Unknown prettier error: ${error}`;
-    }
-    return { errorMessage };
+    return { errorMessage: prettierErrorMessage(relativeFilePath, fileContents, error) };
   }
-};
-
-export type PrettierFormatTask = Parameters<typeof formatFile>[0] & {
-  /** The commit of the task, unique in the process. */
-  commit: number;
-};
-
-/** The commit the config cache of this thread was filled for: a thread of the pool formats the files of several commits. */
-let cachedCommit: number | undefined;
-
-/** A task of the transform: the config files read for another commit may have changed since, they are read again. */
-export default async ({ commit, ...task }: PrettierFormatTask): Promise<Awaited<ReturnType<typeof formatFile>>> => {
-  if (commit !== cachedCommit) {
-    await clearConfigCache();
-    cachedCommit = commit;
-  }
-  return formatFile(task);
 };
