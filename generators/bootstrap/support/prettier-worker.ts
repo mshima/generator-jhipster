@@ -80,13 +80,19 @@ At: ${addLineNumbers(fileContents)}`;
   }
 };
 
-export type PrettierFormatTask = Parameters<typeof formatFile>[0];
+export type PrettierFormatTask = Parameters<typeof formatFile>[0] & {
+  /** The commit of the task, unique in the process. */
+  commit: number;
+};
 
-/** A task of the transform, or the cleanup of its commit: the config files it read may change before a next one. */
-export default async (task: PrettierFormatTask | { cleanup: true }): Promise<Awaited<ReturnType<typeof formatFile>> | undefined> => {
-  if ('cleanup' in task) {
+/** The commit the config cache of this thread was filled for: a thread of the pool formats the files of several commits. */
+let cachedCommit: number | undefined;
+
+/** A task of the transform: the config files read for another commit may have changed since, they are read again. */
+export default async ({ commit, ...task }: PrettierFormatTask): Promise<Awaited<ReturnType<typeof formatFile>>> => {
+  if (commit !== cachedCommit) {
     await clearConfigCache();
-    return undefined;
+    cachedCommit = commit;
   }
   return formatFile(task);
 };

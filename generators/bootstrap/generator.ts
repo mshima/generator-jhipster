@@ -66,6 +66,7 @@ export default class BootstrapGenerator extends CommandBaseGenerator<typeof comm
   upgradeCommand?: boolean;
   skipPrettier?: boolean;
   skipEslint?: boolean;
+  formatterThreads?: number;
   exportApplication?: boolean;
   deferCommit?: boolean;
   /** Paths, outside of the destination root, whose files must be part of the exported archive. */
@@ -365,12 +366,15 @@ export default class BootstrapGenerator extends CommandBaseGenerator<typeof comm
 
       const ignoreErrors = this.options.ignoreErrors || this.upgradeCommand;
       if (!this.skipEslint) {
-        transformStreams.push(await createESLintTransform.call(this, { ignoreErrors, cwd: this.destinationPath() }));
+        transformStreams.push(
+          await createESLintTransform.call(this, { ignoreErrors, cwd: this.destinationPath(), formatterThreads: this.formatterThreads }),
+        );
       }
       if (!this.skipPrettier) {
         transformStreams.push(
           await createPrettierTransform.call(this, {
             ignoreErrors,
+            formatterThreads: this.formatterThreads,
             prettierPackageJson: true,
             prettierJava: this.prettierJava,
             // For .properties files written with the `prettier` editor metadata, like sonar-project.properties.

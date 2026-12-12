@@ -84,6 +84,30 @@ describe('generator - bootstrap - formatter pools', () => {
     }
   });
 
+  it('formats with the config files of each commit on every thread of the pool', async () => {
+    const [dir] = dirs;
+    const cwd = process.cwd();
+    // Prettier alone in the commit gets the three threads, each one formatting files of both commits.
+    const commitAll = async (contents: string) => {
+      const files = Array.from({ length: 12 }, (_, index) => createFile(dir, `many-${index}.ts`, contents));
+      await pipeline(
+        Readable.from(files),
+        await createPrettierTransform.call(undefined as any, { formatterThreads: 3 }),
+        transform(() => undefined),
+      );
+      return files.map(file => file.contents!.toString());
+    };
+    process.chdir(dir);
+    try {
+      writeFileSync(join(dir, '.prettierrc'), JSON.stringify({ singleQuote: false }));
+      expect(new Set(await commitAll("const a = 'x';\n"))).toEqual(new Set(['const a = "x";\n']));
+      writeFileSync(join(dir, '.prettierrc'), JSON.stringify({ singleQuote: true }));
+      expect(new Set(await commitAll('const a = "x";\n'))).toEqual(new Set(["const a = 'x';\n"]));
+    } finally {
+      process.chdir(cwd);
+    }
+  });
+
   it('starts no worker for a next commit of the process', async () => {
     const [dir] = dirs;
     await commit(createFile(dir, 'b.ts', unusedImport), await createESLintTransform({ cwd: dir }));

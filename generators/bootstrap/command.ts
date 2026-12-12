@@ -45,6 +45,15 @@ const command = {
       },
       scope: 'generator',
     },
+    formatterThreads: {
+      description:
+        'Threads eslint and prettier share, the performance cores by default: eslint gets the threads left first, prettier once eslint ends',
+      cli: {
+        type: Number,
+        hide: true,
+      },
+      scope: 'generator',
+    },
     refreshOnCommit: {
       description: 'Refresh files on commit',
       cli: {

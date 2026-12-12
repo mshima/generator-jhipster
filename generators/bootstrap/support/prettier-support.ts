@@ -29,6 +29,7 @@ import { Piscina } from 'piscina';
 import { isDistFolder } from '../../../lib/index.ts';
 import type CoreGenerator from '../../base-core/index.ts';
 
+import { DEFAULT_FORMATTER_THREADS, FORMATTER_IDLE_TIMEOUT, getFormatterAllocator } from './formatter-allocator.ts';
 import type prettierWorker from './prettier-worker.ts';
 import type { PrettierFormatTask } from './prettier-worker.ts';
 
@@ -69,18 +70,27 @@ export const isGitConfigFilePath = (filePath: string) => gitConfigMatch.match(fi
 
 const useTsFile = !isDistFolder();
 
+/** prettier formats the files after eslint: it gets the threads of eslint once eslint ends. */
+const PRETTIER_PRIORITY = 1;
+
 /**
- * The pool of the process, created at the first file to format: its worker imports prettier and its plugins once, not
- * at each commit, and Piscina unrefs it when idle, so it doesn't keep the process alive. A commit drops what the worker
- * keeps for it, see the flush.
+ * The pools of the process, by formatter threads, created at the first file to format: its workers import prettier and
+ * its plugins once, not at each commit, and Piscina unrefs them when idle, so they don't keep the process alive. A pool
+ * keeps one thread; the ones it starts beyond it, when the allocator gives prettier more threads, end after a while
+ * idle. A worker reads the config files again for each commit, see PrettierFormatTask commit.
  */
-let prettierPool: Piscina<PrettierFormatTask | { cleanup: true }, Awaited<ReturnType<typeof prettierWorker>>> | undefined;
+const prettierPools = new Map<number, Piscina<PrettierFormatTask, Awaited<ReturnType<typeof prettierWorker>>>>();
+
+/** The last commit of the process. */
+let lastCommit = 0;
 
 export const createPrettierTransform = async function (
   this: CoreGenerator,
-  options: Omit<PrettierFormatTask, 'relativeFilePath' | 'filePath' | 'fileContents' | 'configRoot'> & {
+  options: Omit<PrettierFormatTask, 'relativeFilePath' | 'filePath' | 'fileContents' | 'configRoot' | 'commit'> & {
     ignoreErrors?: boolean;
     extensions?: string;
+    /** The threads the formatters of the process share (see getFormatterAllocator). */
+    formatterThreads?: number;
     /**
      * Resolve the prettier config from the config files pending in the mem-fs, for when they are not committed to disk
      * (exportApplication, deferCommit), since prettier resolves its config from the disk only.
@@ -88,15 +98,36 @@ export const createPrettierTransform = async function (
     configFromMemFs?: boolean;
   } = {},
 ) {
-  const { ignoreErrors = false, extensions = '*', configFromMemFs = false, ...workerOptions } = options;
+  const {
+    ignoreErrors = false,
+    extensions = '*',
+    configFromMemFs = false,
+    formatterThreads = DEFAULT_FORMATTER_THREADS,
+    ...workerOptions
+  } = options;
+  const commit = ++lastCommit;
   // Transforms can be created before the prettier config is generated, look for pending config files when formatting.
   let configRootPromise: Promise<string | undefined> | undefined;
   const globExpression = extensions.includes(',') ? `**/*.{${extensions}}` : `**/*.${extensions}`;
   const minimatch = new Minimatch(globExpression, { dot: true });
 
-  let pool: Piscina<Parameters<typeof prettierWorker>[0], Awaited<ReturnType<typeof prettierWorker>>> | undefined;
+  let pool: Piscina<PrettierFormatTask, Awaited<ReturnType<typeof prettierWorker>>> | undefined;
+  const slot = getFormatterAllocator(formatterThreads).register(PRETTIER_PRIORITY);
+  const getPool = () => {
+    let shared = prettierPools.get(formatterThreads);
+    if (!shared) {
+      shared = new Piscina({
+        minThreads: 1,
+        maxThreads: formatterThreads,
+        idleTimeout: FORMATTER_IDLE_TIMEOUT,
+        filename: new URL(`./prettier-worker.${useTsFile ? 'ts' : 'js'}`, import.meta.url).href,
+      });
+      prettierPools.set(formatterThreads, shared);
+    }
+    return shared;
+  };
 
-  return passthrough(
+  const stream = passthrough(
     async (file: VinylMemFsEditorFile) => {
       // Besides the extensions, files written with the `prettier` editor metadata are formatted too.
       if (!(minimatch.match(file.path) || file.editorMetadata?.prettier) || !isFileStateModified(file)) {
@@ -108,17 +139,19 @@ export const createPrettierTransform = async function (
       if (configFromMemFs) {
         configRootPromise ??= writePendingPrettierConfigs(this.env.sharedFs);
       }
-      pool ??= prettierPool ??= new Piscina({
-        maxThreads: 1,
-        filename: new URL(`./prettier-worker.${useTsFile ? 'ts' : 'js'}`, import.meta.url).href,
-      });
-      const result = await pool.run({
-        relativeFilePath: file.relative,
-        filePath: file.path,
-        fileContents: file.contents.toString('utf8'),
-        configRoot: await configRootPromise,
-        ...workerOptions,
-      });
+      pool ??= getPool();
+      const configRoot = await configRootPromise;
+      const fileContents = file.contents.toString('utf8');
+      const result = await slot.run(() =>
+        pool!.run({
+          relativeFilePath: file.relative,
+          filePath: file.path,
+          fileContents,
+          configRoot,
+          commit,
+          ...workerOptions,
+        }),
+      );
       if (result && 'result' in result) {
         file.contents = Buffer.from(result.result);
       }
@@ -130,12 +163,15 @@ export const createPrettierTransform = async function (
       }
     },
     async () => {
-      // The config files read by this commit are forgotten: the next commit of the process may change them.
-      await pool?.run({ cleanup: true });
+      // No more files: the threads of prettier go to the formatters still running.
+      slot.release();
       const configRoot = await configRootPromise;
       if (configRoot) {
         await rm(configRoot, { recursive: true, force: true });
       }
     },
   );
+  // A commit that fails gives its threads back too.
+  stream.once('close', () => slot.release());
+  return stream;
 };
