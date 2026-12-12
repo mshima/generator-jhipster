@@ -70,8 +70,9 @@ function createUnknownJDLConfigurationOption(
   let type: JDLApplicationOptionTypeValue;
   if (typeof value === 'boolean') {
     type = 'boolean';
-  } else if (/^\d+$/.test(value as string)) {
-    value = Number.parseInt(value as string, 10);
+  } else if (typeof value === 'number' || (typeof value === 'string' && String(Number.parseInt(value, 10)) === value)) {
+    // A string is an integer only when it reads back the same: `007` and a number too big for an integer stay strings.
+    value = Number(value);
     type = 'integer';
   } else if (Array.isArray(value)) {
     type = 'list';

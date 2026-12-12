@@ -955,13 +955,13 @@ skipClient D
         const jdl = `application {
   config { baseName app blueprints [foo, bar] }
   config(foo) { text "a \\"b\\" c" name some.value count 2 enabled true items [x, y] }
-  config(bar) { other "1.0" }
+  config(bar) { other "1.0" code 007 big 12345678901234567890 }
 }`;
         const parse = (content: string) => parseFromConfigurationObject({ parsedContent: parseFromContent(content) });
         const reparsed = parseFromContent(parse(jdl).toString());
         expect(reparsed.applications[0].namespaceConfigs).toEqual({
           foo: { text: 'a "b" c', name: 'some.value', count: '2', enabled: true, items: ['x', 'y'] },
-          bar: { other: '1.0' },
+          bar: { other: '1.0', code: '007', big: '12345678901234567890' },
         });
       });
     });
