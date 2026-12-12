@@ -135,7 +135,9 @@ function addEnumsToJDL(entity: JSONEntity): void {
 }
 
 function getEnumValuesFromString(valuesAsString: string): any[] {
-  return valuesAsString.split(',').map(fieldValue => {
+  // Each value trimmed, as the generators read them: `A, B (b)` is the same enum as `A,B (b)`.
+  return valuesAsString.split(',').map(value => {
+    const fieldValue = value.trim();
     // if fieldValue looks like ENUM_VALUE (something)
     const match = /^(\w+)\s*\((.*)\)$/.exec(fieldValue);
     if (match) {
