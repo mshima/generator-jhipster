@@ -154,6 +154,16 @@ describe(`generator - ${generator}`, () => {
       });
     });
 
+    describe('with basicHelpers', () => {
+      before(async () => {
+        await basicHelpers.run(TypeScriptGenerator).withJHipsterGenerators();
+      });
+
+      it('lints the file with eslint and formats it with prettier', () => {
+        result.assertEqualsFileContent('file.ts', 'export const value = 1;\n');
+      });
+    });
+
     describe('with skipEslint only', () => {
       before(async () => {
         await basicHelpers.run(TypeScriptGenerator).withOptions({ skipEslint: true }).withJHipsterGenerators();

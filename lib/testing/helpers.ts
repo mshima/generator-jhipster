@@ -820,7 +820,8 @@ const helpersPresets: Record<Presets | 'jhipster', MergeableHelperOptions> = {
     generatorOptions: { skipPrettier: true },
     environmentOptions: { dryRun: true },
   },
-  basic: {},
+  // Formats the generated files like a generation does: prettier and eslint.
+  basic: { environmentOptions: { sharedOptions: { skipEslint: false } as any } },
   skipPrettier: { generatorOptions: { skipPrettier: true } },
   dryRun: { environmentOptions: { dryRun: true } },
 };
