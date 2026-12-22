@@ -19,3 +19,4 @@
 export * from './reserved-words.ts';
 export * from './imports.ts';
 export * from './list-items.ts';
+export * from './package-json-scripts.ts';

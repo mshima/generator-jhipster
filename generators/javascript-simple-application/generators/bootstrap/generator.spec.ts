@@ -58,5 +58,44 @@ describe(`generator - ${generator}`, () => {
     });
   }
 
+  describe('with a package.json script that embeds a value of the configuration', () => {
+    const runWithScript = (config: Record<string, unknown>, file = 'package.json') =>
+      helpers
+        .runJHipster(generator)
+        .withMockedJHipsterGenerators()
+        .withMockedSource()
+        .withSharedApplication({ dasherizedBaseName: 'dasherizedBaseName', projectDescription: 'projectDescription' })
+        .withJHipsterConfig(config)
+        // The commit of the files with the transforms of the generators.
+        .withTask('initializing', async function (this: any) {
+          await this.dependsOnJHipster('bootstrap');
+        })
+        .withTask('writing', function (this: any) {
+          this.writeDestinationJSON(file, { scripts: { 'webapp:build': `npm run -w ${config.clientRootDir} webapp:build` } });
+        });
+
+    it('should refuse a value with characters a shell reads as a command', async () => {
+      await expect(runWithScript({ clientRootDir: 'x;id;#/' })).rejects.toThrow(
+        "The script 'webapp:build' of package.json embeds the value of the 'clientRootDir' configuration, which has characters a shell reads as a command. Change the value of the configuration.",
+      );
+    });
+
+    it('should refuse it in the package.json of a folder', async () => {
+      await expect(runWithScript({ clientRootDir: 'x;id;#/' }, 'client/package.json')).rejects.toThrow(
+        "The script 'webapp:build' of client/package.json embeds the value of the 'clientRootDir' configuration",
+      );
+    });
+
+    it('should not look at the other json files', async () => {
+      await runWithScript({ clientRootDir: 'x;id;#/' }, 'other.json');
+      result.assertFile('other.json');
+    });
+
+    it('should write the script with a plain value', async () => {
+      await runWithScript({ clientRootDir: 'client/' });
+      result.assertFile('package.json');
+    });
+  });
+
   testBootstrapApplication(generator);
 });

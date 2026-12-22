@@ -18,8 +18,28 @@
  */
 import { mutateApplicationLoading, mutateApplicationPreparing } from '../../application.ts';
 import { JavascriptSimpleApplicationGenerator } from '../../generator.ts';
+import { createPackageJsonScriptsCheckTransform } from '../../support/package-json-scripts.ts';
 
 export default class JavascriptBootstrapGenerator extends JavascriptSimpleApplicationGenerator {
+  constructor(...[args, options, features]: ConstructorParameters<typeof JavascriptSimpleApplicationGenerator>) {
+    super(args, options, features);
+
+    if (!this.features.commitTransformFactory) {
+      this.setFeatures({
+        commitTransformFactory: ({ fileTransformOptions }) => [
+          {
+            stage: 'start',
+            transform: createPackageJsonScriptsCheckTransform({
+              config: () => this.config.getAll(),
+              destinationPath: this.destinationPath(),
+              fileTransformOptions,
+            }),
+          },
+        ],
+      });
+    }
+  }
+
   async beforeQueue() {
     if (!this.fromBlueprint) {
       await this.composeWithBlueprints();
