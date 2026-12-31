@@ -19,6 +19,7 @@
 import { APPLICATION_TYPE_MICROSERVICE } from '../../lib/core/application-types.ts';
 import { authenticationTypes, monitoringTypes } from '../../lib/jhipster/index.ts';
 import { asWriteFilesSection } from '../base-application/support/index.ts';
+import { sanitizeYamlValue } from '../base-core/support/index.ts';
 import { asWritingWorkspacesTask } from '../base-workspaces/support/task-type-inference.ts';
 
 const { PROMETHEUS } = monitoringTypes;
@@ -63,7 +64,7 @@ export const keycloakRealmFiles = asWriteFilesSection({
 export const writeFiles = asWritingWorkspacesTask(async function writeFiles({ deployment }) {
   await this.writeFiles({
     sections: files,
-    context: deployment,
+    context: { ...deployment, adminPassword: deployment.adminPassword && sanitizeYamlValue(deployment.adminPassword) },
   });
   await this.writeFiles({
     sections: keycloakRealmFiles,

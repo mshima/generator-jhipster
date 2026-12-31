@@ -16,12 +16,35 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { mergeBuildScriptFilters, sanitizeJavascriptValue, sanitizeJsonValue } from '../../../base-core/support/index.ts';
 import { mutateApplicationLoading, mutateApplicationPreparing } from '../../application.ts';
 import { JavascriptSimpleApplicationGenerator } from '../../generator.ts';
 
 const NODE_PACKAGE_MANAGERS = ['npm', 'pnpm'];
 
+/** The JavaScript files the tools of the project run, by name: the ones of the generators, not any config of a blueprint. */
+const JAVASCRIPT_CONFIG_FILES =
+  /(?:^|\/)(?:(?:cypress|cypress-audits|eslint|federation|module-federation|playwright|postcss|proxy|rsbuild|vite|vitest|vitest-base)\.config\.[cm]?[jt]s(?:\.jhi(?:\.[^/]+)?)?|\.lintstagedrc\.cjs|build-plugins\/[^/]+\.[cm]?[jt]s)$/;
+
 export default class JavascriptBootstrapGenerator extends JavascriptSimpleApplicationGenerator {
+  constructor(...[args, options, features]: ConstructorParameters<typeof JavascriptSimpleApplicationGenerator>) {
+    super(args, options, {
+      ...features,
+      buildScriptFilters: mergeBuildScriptFilters(
+        {
+          javascriptConfig: {
+            files: file => JAVASCRIPT_CONFIG_FILES.test(file),
+            sanitize: sanitizeJavascriptValue,
+            objects: ['languagesDefinition', 'prettierExtensions', 'prettierFolders'],
+          },
+          // The builders of angular.json are code the build runs.
+          angularJson: { files: file => /(?:^|\/)angular\.json$/.test(file), sanitize: sanitizeJsonValue },
+        },
+        features?.buildScriptFilters,
+      ),
+    });
+  }
+
   async beforeQueue() {
     if (!this.fromBlueprint) {
       await this.composeWithBlueprints();

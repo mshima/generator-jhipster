@@ -19,10 +19,16 @@
 
 import { describe, expect, it } from 'expect-node';
 
+import { parse } from 'yaml';
+
 import { createDockerComposeFile, flowHealthcheckCommands, mergeDockerComposeFile } from './docker-compose-file.ts';
 
 describe('generator - docker - docker-compose-file', () => {
   describe('createDockerComposeFile', () => {
+    it('should not add a key of a name with a line break', () => {
+      expect(parse(createDockerComposeFile('app\ninclude: [other.yml]'))).toEqual({ name: 'app\ninclude: [other.yml]' });
+    });
+
     it('should return a docker compose file header with default name - snapshot', () => {
       expect(createDockerComposeFile()).toMatchInlineSnapshot(`
 "# This configuration is intended for development purpose, it's **your** responsibility to harden it for production

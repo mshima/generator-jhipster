@@ -41,6 +41,15 @@ export type BuildScriptFilter = {
 /** Removes the characters that close a literal, an argument or a command of a shell script, the spaces included. */
 export const sanitizeShellValue = (value: string): string => value.replaceAll(/["'`\\;|&$<>()\s]/g, '');
 
+/** Removes the characters that close a literal, assign or call something in a JavaScript file, and the line breaks. */
+export const sanitizeJavascriptValue = (value: string): string => value.replaceAll(/["'`\\$;()=<>\r\n]/g, '');
+
+/** Removes the characters that close a string of a JSON file, and the line breaks, which close a comment of one that has them. */
+export const sanitizeJsonValue = (value: string): string => value.replaceAll(/["\\\r\n]/g, '');
+
+/** Removes the line breaks, the ones of YAML 1.1 included: a value of a YAML file cannot add a key without one. */
+export const sanitizeYamlValue = (value: string): string => value.replaceAll(/[\r\n\u0085\u2028\u2029]/g, '');
+
 const mergeNames = (existing: string[] = [], added: string[] = []): string[] => [...new Set([...existing, ...added])];
 
 /**

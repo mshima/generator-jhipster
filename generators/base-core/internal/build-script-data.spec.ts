@@ -18,7 +18,14 @@
  */
 import { describe, expect, it } from 'expect-node';
 
-import { type BuildScriptFilter, mergeBuildScriptFilters, sanitizeShellValue } from '../support/build-script-filters.ts';
+import {
+  type BuildScriptFilter,
+  mergeBuildScriptFilters,
+  sanitizeJavascriptValue,
+  sanitizeJsonValue,
+  sanitizeShellValue,
+  sanitizeYamlValue,
+} from '../support/build-script-filters.ts';
 
 import {
   type BuildScriptFilters,
@@ -77,6 +84,28 @@ describe('generator - base-core - internal - build-script-data', () => {
 
     it('should remove with the fallback filter the characters that close a literal or a command', () => {
       expect(fallbackBuildScriptFilter.sanitize('a"b\'c`d\\e;f|g&h$i<j>k(l)m{n}o\r\np')).toBe('abcdefghijklmnop');
+    });
+  });
+
+  describe('sanitizeJavascriptValue', () => {
+    it('should remove the characters that close a literal, assign or call', () => {
+      expect(sanitizeJavascriptValue('a"b\'c`d\\e;f$(g)=>h\r\ni')).toBe('abcdefghi');
+    });
+
+    it('should keep a folder', () => {
+      expect(sanitizeJavascriptValue('../packages/web-app_1.0/{a,b}/**/')).toBe('../packages/web-app_1.0/{a,b}/**/');
+    });
+  });
+
+  describe('sanitizeJsonValue', () => {
+    it('should remove the characters that close a string or a comment', () => {
+      expect(sanitizeJsonValue('a"b\\c\r\nd\'e')).toBe("abcd'e");
+    });
+  });
+
+  describe('sanitizeYamlValue', () => {
+    it('should remove the line breaks only', () => {
+      expect(sanitizeYamlValue('a\r\nb\u0085c\u2028d\u2029e: "f" \'g\'')).toBe('abcde: "f" \'g\'');
     });
   });
 

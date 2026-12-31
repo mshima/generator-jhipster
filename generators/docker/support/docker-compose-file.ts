@@ -18,7 +18,7 @@
  */
 import ejs from 'ejs';
 import mergeWith from 'lodash-es/mergeWith.js';
-import { Scalar, isMap, isScalar, isSeq, parse as parseYaml, parseDocument } from 'yaml';
+import { Scalar, isMap, isScalar, isSeq, parse as parseYaml, parseDocument, stringify as stringifyYaml } from 'yaml';
 
 import type { DockerComposeFile, DockerComposeService, DockerComposeServiceConfig } from '../types.ts';
 
@@ -31,8 +31,7 @@ import type { DockerComposeFile, DockerComposeService, DockerComposeServiceConfi
 export const createDockerComposeFile = (
   name = 'jhipster',
 ) => `# This configuration is intended for development purpose, it's **your** responsibility to harden it for production
-name: ${name}
-`;
+${stringifyYaml({ name })}`;
 
 export const createDockerExtendedServices = (...services: DockerComposeService[]) => ({
   services: Object.fromEntries(

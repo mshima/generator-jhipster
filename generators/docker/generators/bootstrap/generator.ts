@@ -16,7 +16,13 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { mergeBuildScriptFilters, sanitizeShellValue } from '../../../base-core/support/index.ts';
+import {
+  mergeBuildScriptFilters,
+  sanitizeJavascriptValue,
+  sanitizeJsonValue,
+  sanitizeShellValue,
+  sanitizeYamlValue,
+} from '../../../base-core/support/index.ts';
 import BaseSimpleApplicationGenerator from '../../../base-simple-application/index.ts';
 import { mutateApplicationLoading, mutateApplicationPreparing } from '../../application.ts';
 import { DOCKER_COMPOSE_SOURCES_DIR, SERVICE_HEALTHY } from '../../constants.ts';
@@ -55,6 +61,15 @@ export default class BootstrapGenerator extends BaseSimpleApplicationGenerator<
             sanitize: sanitizeShellValue,
             objects: ['dockerContainers'],
           },
+          // A compose file runs its containers, and the ones of the files it includes.
+          dockerCompose: {
+            files: file => /(?:^|\/)docker\/[^/]+\.ya?ml$/.test(file),
+            sanitize: sanitizeYamlValue,
+            objects: ['dockerContainers'],
+          },
+          // The commands of a devcontainer.json run when the container is created.
+          devcontainer: { files: file => /(?:^|\/)devcontainer\.json$/.test(file), sanitize: sanitizeJsonValue },
+          mongodbScripts: { files: file => /(?:^|\/)mongodb\/scripts\/[^/]+\.js$/.test(file), sanitize: sanitizeJavascriptValue },
         },
         features?.buildScriptFilters,
       ),
