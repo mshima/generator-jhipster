@@ -620,7 +620,7 @@ export default class HerokuGenerator extends BaseSimpleApplicationGenerator<Hero
    * @param {string} other - explicit other thing: build, dependencies...
    */
   addMavenProfile(profileId: string, other: string) {
-    createPomStorage(this, { sortFile: false }).addProfile({ id: profileId, content: other });
+    createPomStorage(this).merge({ profiles: [{ id: profileId, content: other }] });
   }
 
   herokuConfigSetCommand(name: string, value: string) {

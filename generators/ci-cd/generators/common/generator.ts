@@ -101,11 +101,15 @@ export default class CommonGenerator extends BaseSimpleApplicationGenerator<CiCd
         }
 
         if (application.buildTool === 'maven') {
-          createPomStorage(this, { sortFile: false }).addDistributionManagement({
-            releasesId: application.artifactoryReleasesId!,
-            releasesUrl: application.artifactoryReleasesUrl!,
-            snapshotsId: application.artifactorySnapshotsId!,
-            snapshotsUrl: application.artifactorySnapshotsUrl!,
+          createPomStorage(this).merge({
+            distributionManagement: [
+              {
+                releasesId: application.artifactoryReleasesId!,
+                releasesUrl: application.artifactoryReleasesUrl!,
+                snapshotsId: application.artifactorySnapshotsId!,
+                snapshotsUrl: application.artifactorySnapshotsUrl!,
+              },
+            ],
           });
         } else if (application.buildTool === 'gradle') {
           this.log.warn('No support for Artifactory yet, when using Gradle.\n');

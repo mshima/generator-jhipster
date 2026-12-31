@@ -19,7 +19,7 @@
 import { XMLParser } from 'fast-xml-parser';
 
 import type { JavaArtifact } from '../../../types.ts';
-import { defaultXmlParserOptions } from '../internal/xml-store.ts';
+import { defaultXmlParserOptions } from '../internal/xml-format.ts';
 
 export type MavenPom = {
   project: {

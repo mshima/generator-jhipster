@@ -20,7 +20,7 @@ import FastXmlBuilder, { type XmlBuilderOptions } from 'fast-xml-builder';
 import { type X2jOptions, XMLParser } from 'fast-xml-parser';
 
 import { formatPomFirstLevel, sortPomProject } from '../internal/pom-sort.ts';
-import { defaultXmlBuildOptions, defaultXmlParserOptions } from '../internal/xml-store.ts';
+import { defaultXmlBuildOptions, defaultXmlParserOptions } from '../internal/xml-format.ts';
 
 type SortPomFileOptions = { xmlParserOptions?: Partial<X2jOptions>; xmlBuildOptions?: Partial<XmlBuilderOptions> };
 

@@ -141,6 +141,7 @@
     "@yeoman/file-util": "1.0.0",
     "@yeoman/format-editor": "0.1.0",
     "@yeoman/namespace": "2.1.1",
+    "@yeoman/storage": "0.1.1",
     "@yeoman/transform": "3.0.0",
     "@yeoman/types": "1.15.0",
     "chalk": "6.0.1",

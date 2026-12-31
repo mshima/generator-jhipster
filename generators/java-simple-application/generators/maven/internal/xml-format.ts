@@ -19,8 +19,6 @@
 
 import FastXmlBuilder, { type XmlBuilderOptions } from 'fast-xml-builder';
 import { type X2jOptions, XMLParser } from 'fast-xml-parser';
-import type { MemFsEditor } from 'mem-fs-editor';
-import { Storage } from 'yeoman-generator';
 
 const defaultXmlCommonOptions: Partial<X2jOptions & XmlBuilderOptions> = {
   ignoreAttributes: false,
@@ -42,57 +40,9 @@ export const defaultXmlBuildOptions: Partial<XmlBuilderOptions> = {
   indentBy: '    ',
 };
 
-// Created before the fields of a storage: Storage reads its file in its constructor.
 const parser = new XMLParser(defaultXmlParserOptions);
 const builder = new FastXmlBuilder(defaultXmlBuildOptions);
 
-/**
- * A storage of a xml file: yeoman-generator's Storage, parsing and building xml.
- */
-export default class XmlStorage extends Storage {
-  sortFile: boolean;
-  /** Whether a change was made through this storage: only then save writes the file. */
-  protected changed = false;
+export const parseXml = (contents: string): Record<string, any> => parser.parse(contents);
 
-  constructor(fs: MemFsEditor, filePath: string, { sortFile }: { sortFile?: boolean } = {}) {
-    super(undefined, fs, filePath);
-    this.sortFile = sortFile ?? true;
-  }
-
-  override parseContent(contents: string): Record<string, any> {
-    return parser.parse(contents);
-  }
-
-  override serializeContent(fullStore: Record<string, any>): string {
-    return builder.build(fullStore);
-  }
-
-  override save(sort = this.sortFile) {
-    if (this.changed) {
-      this.persist(sort);
-    }
-  }
-
-  override merge(source: Record<string, any>): Record<string, any> {
-    this.changed = true;
-    return super.merge(source);
-  }
-
-  protected sort() {}
-
-  protected persist(sort = this.sortFile) {
-    if (sort) {
-      this.sort();
-    }
-    this.changed = true;
-    super.save();
-  }
-
-  protected get store() {
-    return this._store;
-  }
-
-  protected mergeContent<T>(existing: T, newContent?: string): T {
-    return newContent ? { ...existing, ...parser.parse(newContent) } : existing;
-  }
-}
+export const stringifyXml = (value: Record<string, any>): string => builder.build(value);

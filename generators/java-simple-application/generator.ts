@@ -16,6 +16,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import type { FormatEditor } from '@yeoman/format-editor';
 import { isFileStateModified } from 'mem-fs-editor/state';
 
 import { normalizePathEnd } from '../../lib/utils/path.ts';
@@ -30,6 +31,7 @@ import {
   packageInfoTransform,
 } from '../java/support/index.ts';
 
+import { getPomFormat } from './generators/maven/support/pom-store.ts';
 import type {
   Application as JavaSimpleApplicationApplication,
   Config as JavaSimpleApplicationConfig,
@@ -45,7 +47,24 @@ export class JavaSimpleApplicationGenerator extends BaseSimpleApplicationGenerat
   JavaSimpleApplicationConfig,
   JavaSimpleApplicationOptions,
   JavaSimpleApplicationSource
-> {}
+> {
+  constructor(
+    ...args: ConstructorParameters<
+      typeof BaseSimpleApplicationGenerator<
+        JavaSimpleApplicationApplication,
+        JavaSimpleApplicationConfig,
+        JavaSimpleApplicationOptions,
+        JavaSimpleApplicationSource
+      >
+    >
+  ) {
+    super(...args);
+
+    if (!this.options.help) {
+      (this.fs as FormatEditor).register({ mergeEditors: { 'pom.xml': getPomFormat(this) } });
+    }
+  }
+}
 
 export default class JavaGenerator extends JavaSimpleApplicationGenerator {
   packageInfoFile!: boolean;

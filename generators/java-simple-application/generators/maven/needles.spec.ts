@@ -252,6 +252,21 @@ describe('generator - maven - needles', () => {
       );
     });
   });
+  describe('with a definition merged by the format editor', () => {
+    before(async () => {
+      await helpers
+        .runJHipster(GENERATOR_MAVEN)
+        .withJHipsterConfig({ clientFramework: 'no' })
+        .withTask('postWriting', function (this: any) {
+          this.fs.merge(this.destinationPath('pom.xml'), { plugins: [{ groupId: 'group', artifactId: 'merged' }] });
+        });
+    });
+
+    it('should add it to the pom.xml', () => {
+      runResult.assertFileContent('pom.xml', '<artifactId>merged</artifactId>');
+    });
+  });
+
   describe('prod profile', () => {
     before(async () => {
       await helpers

@@ -86,6 +86,9 @@ export type MavenDefinition = {
   repositories?: MavenRepository[];
 };
 
+/** What is merged into a `pom.xml`: a definition, and a part of its project as parsed. */
+export type MavenPomContent = MavenDefinition & { project?: Record<string, any> };
+
 export type Source = {
   mergeMavenPomContent?(content: Record<string, any>): void;
   addMavenAnnotationProcessor?(artifact: MavenAnnotationProcessor | MavenAnnotationProcessor[]): void;

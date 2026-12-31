@@ -27,6 +27,7 @@ import { JavaSimpleApplicationGenerator } from '../../generator.ts';
 import { MAVEN } from './constants.ts';
 import files from './files.ts';
 import { type PomStorage, createPomStorage, sortPomFile } from './support/index.ts';
+import type { MavenProperty } from './types.ts';
 
 export default class MavenGenerator extends JavaSimpleApplicationGenerator {
   pomStorage!: PomStorage;
@@ -45,7 +46,7 @@ export default class MavenGenerator extends JavaSimpleApplicationGenerator {
   get initializing() {
     return this.asInitializingTaskGroup({
       pomStorage() {
-        this.pomStorage = createPomStorage(this, { sortFile: false });
+        this.pomStorage = createPomStorage(this);
       },
     });
   }
@@ -77,48 +78,32 @@ export default class MavenGenerator extends JavaSimpleApplicationGenerator {
       },
       addSourceNeedles({ application, source }) {
         const { javaProperties } = application;
-        function createForEach<T>(callback: (arg: T) => any): (arg: T | T[]) => void {
-          return (arg: T | T[]): void => {
-            const argArray = Array.isArray(arg) ? arg : [arg];
-            for (const item of argArray) {
-              callback(item);
-            }
-          };
-        }
         source.mergeMavenPomContent = content => this.pomStorage.merge(content);
-        source.addMavenAnnotationProcessor = createForEach(artifact => this.pomStorage.addAnnotationProcessor(artifact));
-        source.addMavenDependency = createForEach(artifact => this.pomStorage.addDependency(artifact));
-        source.addMavenDependencyManagement = createForEach(artifact => this.pomStorage.addDependencyManagement(artifact));
-        source.addMavenDistributionManagement = createForEach(artifact => this.pomStorage.addDistributionManagement(artifact));
-        source.addMavenPlugin = createForEach(plugin => this.pomStorage.addPlugin(plugin));
-        source.addMavenPluginManagement = createForEach(plugin => this.pomStorage.addPluginManagement(plugin));
-        source.addMavenPluginRepository = createForEach(repository => this.pomStorage.addPluginRepository(repository));
-        source.addMavenProfile = createForEach(profile => this.pomStorage.addProfile(profile));
-        source.addMavenProperty = properties => {
-          properties = Array.isArray(properties) ? properties : [properties];
-          for (const property of properties) {
-            javaProperties[property.property] = property.value!;
-            this.pomStorage.addProperty(property);
+        source.addMavenAnnotationProcessor = annotationProcessors =>
+          this.pomStorage.merge({ annotationProcessors: [annotationProcessors].flat() });
+        source.addMavenDependency = dependencies => this.pomStorage.merge({ dependencies: [dependencies].flat() });
+        source.addMavenDependencyManagement = dependencyManagement =>
+          this.pomStorage.merge({ dependencyManagement: [dependencyManagement].flat() });
+        source.addMavenDistributionManagement = distributionManagement =>
+          this.pomStorage.merge({ distributionManagement: [distributionManagement].flat() });
+        source.addMavenPlugin = plugins => this.pomStorage.merge({ plugins: [plugins].flat() });
+        source.addMavenPluginManagement = pluginManagement => this.pomStorage.merge({ pluginManagement: [pluginManagement].flat() });
+        source.addMavenPluginRepository = pluginRepositories => this.pomStorage.merge({ pluginRepositories: [pluginRepositories].flat() });
+        source.addMavenProfile = profiles => this.pomStorage.merge({ profiles: [profiles].flat() });
+        const setJavaProperties = (properties: MavenProperty[]) => {
+          for (const { property, value } of properties) {
+            javaProperties[property] = value!;
           }
         };
-        source.addMavenRepository = createForEach(repository => this.pomStorage.addRepository(repository));
+        source.addMavenProperty = properties => {
+          setJavaProperties([properties].flat());
+          this.pomStorage.merge({ properties: [properties].flat() });
+        };
+        source.addMavenRepository = repositories => this.pomStorage.merge({ repositories: [repositories].flat() });
 
         source.addMavenDefinition = definition => {
-          // profiles should be added first due to inProfile
-          definition.profiles?.forEach(profile => this.pomStorage.addProfile(profile));
-          // annotationProcessors may depend on pluginManagement
-          definition.pluginManagement?.forEach(plugin => this.pomStorage.addPluginManagement(plugin));
-
-          definition.dependencies?.forEach(dependency => this.pomStorage.addDependency(dependency));
-          definition.dependencyManagement?.forEach(dependency => this.pomStorage.addDependencyManagement(dependency));
-          definition.distributionManagement?.forEach(distribution => this.pomStorage.addDistributionManagement(distribution));
-          definition.plugins?.forEach(plugin => this.pomStorage.addPlugin(plugin));
-          definition.pluginRepositories?.forEach(repository => this.pomStorage.addPluginRepository(repository));
-          if (definition.properties) {
-            source.addMavenProperty!(definition.properties);
-          }
-          definition.repositories?.forEach(repository => this.pomStorage.addRepository(repository));
-          definition.annotationProcessors?.forEach(annotation => this.pomStorage.addAnnotationProcessor(annotation));
+          setJavaProperties(definition.properties ?? []);
+          this.pomStorage.merge(definition);
         };
       },
     });
@@ -166,17 +151,5 @@ export default class MavenGenerator extends JavaSimpleApplicationGenerator {
 
   get [JavaSimpleApplicationGenerator.WRITING]() {
     return this.writing;
-  }
-
-  get postWriting() {
-    return this.asPostWritingTaskGroup({
-      sortPom() {
-        this.pomStorage.save();
-      },
-    });
-  }
-
-  get [JavaSimpleApplicationGenerator.POST_WRITING]() {
-    return this.postWriting;
   }
 }

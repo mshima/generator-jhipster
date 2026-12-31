@@ -18,6 +18,5 @@
  */
 
 export * from './dependabot-maven.ts';
-export { default as PomStorage } from './pom-store.ts';
 export * from './pom-file-sort.ts';
 export * from './pom-store.ts';
