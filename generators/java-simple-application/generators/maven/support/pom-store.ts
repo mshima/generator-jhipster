@@ -27,7 +27,7 @@ export type PomStorage = Storage<PomFile, MavenPomContent>;
 /** The format of the `pom.xml` of the folder, one for its generators: their storages share the file by it. */
 export const getPomFormat = (generator: CoreGenerator): ReturnType<typeof createPomFormat> =>
   generator.getContextData('jhipster:pomFormat', {
-    factory: () => createPomFormat(),
+    factory: () => createPomFormat(content => generator.filterBuildScriptContent('pom.xml', content)),
   });
 
 /** A storage of the `pom.xml`: `merge()` takes a maven definition, and writes the file. */

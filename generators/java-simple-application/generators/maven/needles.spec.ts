@@ -252,18 +252,29 @@ describe('generator - maven - needles', () => {
       );
     });
   });
-  describe('with a definition merged by the format editor', () => {
+  describe('with a definition composed with a configuration value that has an XML element', () => {
     before(async () => {
       await helpers
         .runJHipster(GENERATOR_MAVEN)
-        .withJHipsterConfig({ clientFramework: 'no' })
+        .withJHipsterConfig({ clientFramework: 'no', customPort: 'app</port><injected>true</injected><port>' } as any)
+        .withTask('postWriting', ({ source }: any) => {
+          const content = '<configuration><port>app</port><injected>true</injected><port></port></configuration>';
+          source.addMavenPlugin({ groupId: 'group', artifactId: 'plugin', additionalContent: content });
+          source.addMavenProfile({ id: 'filtered', content: `<build>${content}</build>` });
+        })
         .withTask('postWriting', function (this: any) {
           this.fs.merge(this.destinationPath('pom.xml'), { plugins: [{ groupId: 'group', artifactId: 'merged' }] });
         });
     });
 
-    it('should add it to the pom.xml', () => {
+    it('should merge a definition with the format editor', () => {
       runResult.assertFileContent('pom.xml', '<artifactId>merged</artifactId>');
+    });
+
+    it('should not add the element to the pom.xml', () => {
+      runResult.assertFileContent('pom.xml', '<port>app/portinjectedtrue/injectedport</port>');
+      runResult.assertFileContent('pom.xml', '<id>filtered</id>');
+      runResult.assertNoFileContent('pom.xml', '<injected>');
     });
   });
 

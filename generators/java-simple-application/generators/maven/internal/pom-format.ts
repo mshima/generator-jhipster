@@ -176,15 +176,17 @@ const addAnnotationProcessor = (pom: PomFile, { inProfile, ...artifact }: MavenA
 /**
  * The format of the `pom.xml`, for the format editor and the storages: a definition is merged into the project, each item
  * added, or replacing the one with its id.
+ * The xml of a definition is filtered before it is parsed, so a value of the configuration cannot add an element to it: the
+ * other values are written escaped.
  */
-export const createPomFormat = () =>
+export const createPomFormat = (filterContent: (content: string) => string) =>
   ({
     parse: ({ contents }) => parseXml(contents.toString()) as PomFile,
     empty: () => parseXml(emptyPomFile) as PomFile,
     stringify: pom => formatPomFirstLevel(stringifyXml(pom)),
     mergeValue(pom, { project, ...definition }) {
       const withContent = <const T extends object>(item: T, content?: string): T =>
-        content ? { ...item, ...parseXml(content) } : item;
+        content ? { ...item, ...parseXml(filterContent(content)) } : item;
 
       if (project) {
         merge(pom, { project });
