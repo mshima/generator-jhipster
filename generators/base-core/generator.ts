@@ -23,6 +23,7 @@ import { relative as posixRelative } from 'node:path/posix';
 
 import { setConflicterStatus } from '@yeoman/conflicter';
 import { createEjsFormat } from '@yeoman/ejs-format';
+import type { FormatEditor } from '@yeoman/format-editor';
 import { requireNamespace } from '@yeoman/namespace';
 import chalk from 'chalk';
 import latestVersion from 'latest-version';
@@ -88,6 +89,7 @@ import type {
   WriteContext,
   WriteFileOptions,
 } from './api.ts';
+import { createContentFilter } from './internal/build-script-content.ts';
 import {
   type BuildScriptFilters,
   createBuildScriptData,
@@ -102,6 +104,7 @@ import {
   yamlMergeFormat,
 } from './internal/index.ts';
 import { createJHipster7Context } from './internal/jhipster7-context.ts';
+import { PACKAGE_JSON_SCRIPTS_FILTER, createPackageJsonFormat, sanitizePackageJsonScriptValue } from './internal/package-json-format.ts';
 import {
   CUSTOM_PRIORITIES,
   type CustomObjectPhase,
@@ -301,6 +304,8 @@ export default class CoreGenerator<
       registerBuildScriptFilters(this.#buildScriptFilters, buildScriptFilters);
     }
 
+    (this.fs as FormatEditor).register({ mergeEditors: { 'package.json': this.#packageJsonFormat } });
+
     // Add base template folder.
     this.jhipsterTemplatesFolders = [this.templatePath()];
 
@@ -322,7 +327,16 @@ export default class CoreGenerator<
   }
 
   get #buildScriptFilters(): BuildScriptFilters {
-    return this.getContextData(CONTEXT_DATA_BUILD_SCRIPT_FILTERS_KEY, { factory: (): BuildScriptFilters => new Map() });
+    return this.getContextData(CONTEXT_DATA_BUILD_SCRIPT_FILTERS_KEY, {
+      factory: (): BuildScriptFilters => new Map([[PACKAGE_JSON_SCRIPTS_FILTER, { sanitize: sanitizePackageJsonScriptValue }]]),
+    });
+  }
+
+  /** The format of the `package.json` files, one for the generators of the folder: their storages share the file by it. */
+  get #packageJsonFormat() {
+    return this.getContextData('jhipster:packageJsonFormat', {
+      factory: () => createPackageJsonFormat(() => this.#createContentFilter('package.json', PACKAGE_JSON_SCRIPTS_FILTER)),
+    });
   }
 
   get #commandsToLoad(): Set<string> {
@@ -1141,6 +1155,35 @@ You can ignore this error by passing '--skip-consistency-checks' to jhipster com
   }
 
   /**
+   * A content written to a build script without a template, like the xml added to a `pom.xml`, with the values of the
+   * configuration sanitized by the filter of the file, or by the one named.
+   */
+  filterBuildScriptContent(destinationFile: string, content: string, buildScript?: string): string {
+    return this.#createContentFilter(destinationFile, buildScript)(content);
+  }
+
+  #createContentFilter(destinationFile: string, buildScript?: string): (content: string) => string {
+    const filter = findBuildScriptFilter(this.#buildScriptFilters, destinationFile, buildScript);
+    return filter ? createContentFilter(this.config.getAll(), filter.sanitize) : content => content;
+  }
+
+  /**
+   * The storages of a `package.json` write it by its format.
+   */
+  override createStorage<StoredType extends Record<any, any> = Record<any, any>>(
+    storePath: string,
+    options?: Parameters<YeomanGenerator['createStorage']>[1],
+  ): Storage<StoredType> {
+    if (basename(storePath) !== 'package.json') {
+      return super.createStorage<StoredType>(storePath, options);
+    }
+    return super.createStorage<StoredType>(storePath, {
+      format: this.#packageJsonFormat,
+      ...(typeof options === 'string' ? { name: options } : options),
+    });
+  }
+
+  /**
    * The data to render a template with: the data of a build script is filtered, so a value of the configuration cannot close
    * a literal of the build script and append code to it.
    * The filter is the one `buildScript` names, else the one registered for the destination, like the one of a `pom.xml`;
@@ -1586,6 +1629,10 @@ templates: ${JSON.stringify(existingTemplates, null, 2)}`;
    * Merge value to an existing json and write to destination
    */
   mergeDestinationJson(filepath: string, value: Record<string | number, any>) {
+    if (basename(filepath) === 'package.json') {
+      (this.fs as FormatEditor).merge(this.destinationPath(filepath), value);
+      return;
+    }
     this.editFile(filepath, { create: true }, content => JSON.stringify(merge(content ? JSON.parse(content) : {}, value), null, 2));
   }
 
